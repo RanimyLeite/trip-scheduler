@@ -1,0 +1,21 @@
+
+# Environment
+.env
+.env.*
+
+# Allow example environment
+!.env.example
+
+# Go
+/bin/
+/dist/
+*.exe
+*.out
+*.test
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
