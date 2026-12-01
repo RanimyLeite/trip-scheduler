@@ -10,16 +10,18 @@ import (
 	"github.com/RanimyLeite/trip-scheduler/internal/config"
 	"github.com/RanimyLeite/trip-scheduler/internal/database"
 	"github.com/RanimyLeite/trip-scheduler/internal/handler"
+	"github.com/RanimyLeite/trip-scheduler/internal/repository"
+	"github.com/RanimyLeite/trip-scheduler/internal/service"
 )
 
 func main() {
-	// Carrega as configurações
+	// Configurações
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("Failed to load configuration: %v", err)
 	}
 
-	// Inicializa o pool do PostgreSQL
+	// Banco de dados
 	dbPool, err := database.NewPostgresPool(cfg)
 	if err != nil {
 		log.Fatalf("Failed to initialize database: %v", err)
@@ -28,22 +30,30 @@ func main() {
 
 	log.Println("PostgreSQL connection established")
 
-	// Inicializa os handlers
-	healthHandler := handler.NewHealthHandler(dbPool)
+	// Repositories
+	tripRepository := repository.NewTripRepository(dbPool)
 
-	// Inicializa o roteador
+	// Services
+	syncService := service.NewSyncService(tripRepository)
+
+	// Handlers
+	healthHandler := handler.NewHealthHandler(dbPool)
+	syncHandler := handler.NewSyncHandler(syncService)
+
+	// Router
 	router := chi.NewRouter()
 
-	// Registra as rotas
 	router.Get("/health", healthHandler.Live)
 	router.Get("/health/ready", healthHandler.Ready)
 
-	// Inicializa o servidor HTTP
+	router.Post("/sync/trips", syncHandler.SyncTrips)
+
+	// HTTP Server
 	server := &http.Server{
 		Addr:         ":" + cfg.AppPort,
 		Handler:      router,
 		ReadTimeout:  5 * time.Second,
-		WriteTimeout: 10 * time.Second,
+		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
