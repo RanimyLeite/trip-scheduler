@@ -23,6 +23,8 @@ type Config struct {
 	DBMaxConnLifetime time.Duration
 	DBMaxConnIdleTime time.Duration
 	DBHealthTimeout   time.Duration
+
+	DriverMinRest time.Duration
 }
 
 func Load() (*Config, error) {
@@ -59,6 +61,11 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	driverMinRest, err := getDuration("DRIVER_MIN_REST", 8*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Config{
 		AppPort: getEnv("APP_PORT", "8080"),
 
@@ -73,6 +80,7 @@ func Load() (*Config, error) {
 		DBMaxConnLifetime: maxLifetime,
 		DBMaxConnIdleTime: maxIdleTime,
 		DBHealthTimeout:   healthTimeout,
+		DriverMinRest:     driverMinRest,
 	}, nil
 }
 

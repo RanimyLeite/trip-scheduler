@@ -86,7 +86,12 @@ func (r *TripRepository) GetReferences(
 func (r *TripRepository) Upsert(
 	ctx context.Context,
 	trip TripToPersist,
+	minimumRest time.Duration,
 ) (string, error) {
+	if minimumRest <= 0 {
+		return "", fmt.Errorf("minimum driver rest must be greater than zero")
+	}
+
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return "", fmt.Errorf("failed to begin transaction: %w", err)
@@ -118,13 +123,17 @@ func (r *TripRepository) Upsert(
 			updated_at = EXCLUDED.updated_at
 		WHERE EXCLUDED.updated_at > trips.updated_at
 		RETURNING
+			id,
 			CASE
 				WHEN xmax = 0 THEN 'created'
 				ELSE 'updated'
 			END
 	`
 
-	var result string
+	var (
+		tripID int64
+		result string
+	)
 
 	err = tx.QueryRow(
 		ctx,
@@ -138,7 +147,7 @@ func (r *TripRepository) Upsert(
 		trip.ExpectedArrivalAt,
 		trip.Status,
 		trip.UpdatedAt,
-	).Scan(&result)
+	).Scan(&tripID, &result)
 
 	if err != nil && err != pgx.ErrNoRows {
 		return "", fmt.Errorf("failed to upsert trip: %w", err)
@@ -160,23 +169,69 @@ func (r *TripRepository) Upsert(
 			ctx,
 			`
 				DELETE FROM allocations
-				WHERE trip_id = (
-					SELECT id
-					FROM trips
-					WHERE external_id = $1
-				)
+				WHERE trip_id = $1
 			`,
-			trip.ExternalID,
+			tripID,
 		)
 
 		if err != nil {
 			return "", fmt.Errorf("failed to release trip allocation: %w", err)
 		}
+	} else if err = r.alignAllocationPeriods(ctx, tx, tripID, trip, minimumRest); err != nil {
+		return "", err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
+		if isAllocationConflict(err) {
+			return "", fmt.Errorf(
+				"%w: updated trip schedule overlaps an existing allocation",
+				ErrAllocationConflict,
+			)
+		}
+
 		return "", fmt.Errorf("failed to commit transaction: %w", err)
 	}
 
 	return result, nil
+}
+
+// alignAllocationPeriods mantém a alocação existente aderente ao novo
+// horário da viagem. A constraint GiST valida o conflito na escrita;
+// se ela falhar, a transação desfaz também a atualização da viagem.
+func (r *TripRepository) alignAllocationPeriods(
+	ctx context.Context,
+	tx pgx.Tx,
+	tripID int64,
+	trip TripToPersist,
+	minimumRest time.Duration,
+) error {
+	driverPeriodEnd := trip.ExpectedArrivalAt.Add(minimumRest)
+
+	_, err := tx.Exec(
+		ctx,
+		`
+			UPDATE allocations
+			SET
+				driver_period = tstzrange($2, $3, '[)'),
+				vehicle_period = tstzrange($2, $4, '[)')
+			WHERE trip_id = $1
+		`,
+		tripID,
+		trip.DepartureAt,
+		driverPeriodEnd,
+		trip.ExpectedArrivalAt,
+	)
+
+	if err != nil {
+		if isAllocationConflict(err) {
+			return fmt.Errorf(
+				"%w: updated trip schedule overlaps an existing allocation",
+				ErrAllocationConflict,
+			)
+		}
+
+		return fmt.Errorf("failed to align allocation periods: %w", err)
+	}
+
+	return nil
 }

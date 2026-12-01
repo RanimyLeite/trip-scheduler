@@ -12,13 +12,16 @@ import (
 
 type SyncService struct {
 	tripRepository *repository.TripRepository
+	minimumRest    time.Duration
 }
 
 func NewSyncService(
 	tripRepository *repository.TripRepository,
+	minimumRest time.Duration,
 ) *SyncService {
 	return &SyncService{
 		tripRepository: tripRepository,
+		minimumRest:    minimumRest,
 	}
 }
 
@@ -132,7 +135,7 @@ func (s *SyncService) processTrip(
 		UpdatedAt:               updatedAt.UTC(),
 	}
 
-	status, err := s.tripRepository.Upsert(ctx, trip)
+	status, err := s.tripRepository.Upsert(ctx, trip, s.minimumRest)
 	if err != nil {
 		result.Status = "failed"
 		result.Message = err.Error()
