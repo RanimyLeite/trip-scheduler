@@ -119,7 +119,10 @@ func (r *TripRepository) Upsert(
 			destination_terminal_code = EXCLUDED.destination_terminal_code,
 			departure_at = EXCLUDED.departure_at,
 			expected_arrival_at = EXCLUDED.expected_arrival_at,
-			status = EXCLUDED.status,
+			status = CASE
+				WHEN trips.status = 'cancelled' THEN trips.status
+				ELSE EXCLUDED.status
+			END,
 			updated_at = EXCLUDED.updated_at
 		WHERE EXCLUDED.updated_at > trips.updated_at
 		RETURNING
