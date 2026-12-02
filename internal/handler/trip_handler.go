@@ -15,14 +15,17 @@ import (
 )
 
 type TripHandler struct {
-	allocationService *service.AllocationService
+	allocationService   *service.AllocationService
+	cancellationService *service.CancellationService
 }
 
 func NewTripHandler(
 	allocationService *service.AllocationService,
+	cancellationService *service.CancellationService,
 ) *TripHandler {
 	return &TripHandler{
-		allocationService: allocationService,
+		allocationService:   allocationService,
+		cancellationService: cancellationService,
 	}
 }
 
@@ -116,6 +119,38 @@ func (h *TripHandler) Allocate(
 	}
 
 	// 5. Retorna sucesso.
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	_ = json.NewEncoder(w).Encode(response)
+
+}
+
+func (h *TripHandler) Cancel(w http.ResponseWriter, r *http.Request) {
+	idParam := chi.URLParam(r, "id")
+
+	tripID, err := strconv.ParseInt(idParam, 10, 64)
+	if err != nil || tripID <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid trip id")
+		return
+	}
+
+	response, err := h.cancellationService.Cancel(r.Context(), tripID)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrCancellationTripNotFound):
+			writeError(w, http.StatusNotFound, "trip not found")
+
+		case errors.Is(err, service.ErrInvalidCancellationRequest):
+			writeError(w, http.StatusBadRequest, "invalid cancellation request")
+
+		default:
+			writeError(w, http.StatusInternalServerError, "internal server error")
+		}
+
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 

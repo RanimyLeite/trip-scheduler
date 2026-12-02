@@ -33,11 +33,16 @@ func main() {
 	// Repositories
 	tripRepository := repository.NewTripRepository(dbPool)
 	allocationRepository := repository.NewAllocationRepository(dbPool)
+	cancellationRepository := repository.NewCancellationRepository(dbPool)
 
 	// Services
 	syncService := service.NewSyncService(
 		tripRepository,
 		cfg.DriverMinRest,
+	)
+
+	cancellationService := service.NewCancellationService(
+		cancellationRepository,
 	)
 
 	allocationService := service.NewAllocationService(
@@ -49,7 +54,10 @@ func main() {
 	healthHandler := handler.NewHealthHandler(dbPool)
 	syncHandler := handler.NewSyncHandler(syncService)
 
-	tripHandler := handler.NewTripHandler(allocationService)
+	tripHandler := handler.NewTripHandler(
+		allocationService,
+		cancellationService,
+	)
 
 	// Router
 	router := chi.NewRouter()
@@ -60,6 +68,7 @@ func main() {
 	router.Post("/sync/trips", syncHandler.SyncTrips)
 
 	router.Post("/trips/{id}/allocate", tripHandler.Allocate)
+	router.Post("/trips/{id}/cancel", tripHandler.Cancel)
 
 	// HTTP Server
 	server := &http.Server{
