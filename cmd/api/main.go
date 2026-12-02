@@ -56,6 +56,13 @@ func main() {
 		dailyScheduleRepository,
 	)
 
+	txtExporter := service.NewTXTExporter()
+
+	exportService := service.NewExportService(
+		dailyScheduleRepository,
+		txtExporter,
+	)
+
 	// Handlers
 	healthHandler := handler.NewHealthHandler(dbPool)
 	syncHandler := handler.NewSyncHandler(syncService)
@@ -67,6 +74,7 @@ func main() {
 
 	garageHandler := handler.NewGarageHandler(
 		dailyScheduleService,
+		exportService,
 	)
 
 	// Router
@@ -83,6 +91,11 @@ func main() {
 	router.Get(
 		"/garages/{code}/daily-schedule",
 		garageHandler.GetDailySchedule,
+	)
+
+	router.Get(
+		"/garages/{code}/export",
+		garageHandler.ExportSchedule,
 	)
 
 	// HTTP Server
