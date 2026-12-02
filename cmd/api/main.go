@@ -64,7 +64,7 @@ func main() {
 	)
 
 	// Handlers
-	healthHandler := handler.NewHealthHandler(dbPool)
+	healthHandler := handler.NewHealthHandler(dbPool, cfg.DBHealthTimeout)
 	syncHandler := handler.NewSyncHandler(syncService)
 
 	tripHandler := handler.NewTripHandler(

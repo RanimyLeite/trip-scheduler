@@ -10,12 +10,18 @@ import (
 )
 
 type HealthHandler struct {
-	db *pgxpool.Pool
+	db      *pgxpool.Pool
+	timeout time.Duration
 }
 
-func NewHealthHandler(db *pgxpool.Pool) *HealthHandler {
+func NewHealthHandler(db *pgxpool.Pool, timeout time.Duration) *HealthHandler {
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
+
 	return &HealthHandler{
-		db: db,
+		db:      db,
+		timeout: timeout,
 	}
 }
 
@@ -26,7 +32,7 @@ func (h *HealthHandler) Live(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *HealthHandler) Ready(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
 	defer cancel()
 
 	if err := h.db.Ping(ctx); err != nil {
