@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/go-chi/chi/v5"
 
@@ -34,6 +35,7 @@ func main() {
 	tripRepository := repository.NewTripRepository(dbPool)
 	allocationRepository := repository.NewAllocationRepository(dbPool)
 	cancellationRepository := repository.NewCancellationRepository(dbPool)
+	dailyScheduleRepository := repository.NewDailyScheduleRepository(dbPool)
 
 	// Services
 	syncService := service.NewSyncService(
@@ -50,6 +52,10 @@ func main() {
 		cfg.DriverMinRest,
 	)
 
+	dailyScheduleService := service.NewDailyScheduleService(
+		dailyScheduleRepository,
+	)
+
 	// Handlers
 	healthHandler := handler.NewHealthHandler(dbPool)
 	syncHandler := handler.NewSyncHandler(syncService)
@@ -57,6 +63,10 @@ func main() {
 	tripHandler := handler.NewTripHandler(
 		allocationService,
 		cancellationService,
+	)
+
+	garageHandler := handler.NewGarageHandler(
+		dailyScheduleService,
 	)
 
 	// Router
@@ -69,6 +79,11 @@ func main() {
 
 	router.Post("/trips/{id}/allocate", tripHandler.Allocate)
 	router.Post("/trips/{id}/cancel", tripHandler.Cancel)
+
+	router.Get(
+		"/garages/{code}/daily-schedule",
+		garageHandler.GetDailySchedule,
+	)
 
 	// HTTP Server
 	server := &http.Server{
